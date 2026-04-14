@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MedVision AI — Pneumonia Detection</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🩺 MedVision AI</h1>
+            <p class="subtitle">Pneumonia Detection from Chest X-Rays</p>
+        </header>
+
+        <main>
+            <div class="upload-section">
+                <div class="upload-box" id="uploadBox">
+                    <input type="file" id="fileInput" accept="image/*" hidden>
+                    <div class="upload-content">
+                        <span class="upload-icon">📁</span>
+                        <p>Drag & drop an X-ray image here</p>
+                        <p class="upload-hint">or click to browse</p>
+                    </div>
+                </div>
+                <button id="analyzeBtn" class="btn-primary" disabled>Analyze X-Ray</button>
+            </div>
+
+            <div class="preview-section" id="previewSection" style="display: none;">
+                <h3>Uploaded Image</h3>
+                <img id="previewImage" alt="X-ray preview">
+            </div>
+
+            <div class="results-section" id="resultsSection" style="display: none;">
+                <h3>Analysis Results</h3>
+                <div class="result-card" id="resultCard">
+                    <div class="diagnosis">
+                        <span class="diagnosis-label">Diagnosis:</span>
+                        <span class="diagnosis-value" id="diagnosisValue">—</span>
+                    </div>
+                    <div class="confidence-bar">
+                        <div class="bar-label">
+                            <span>Normal</span>
+                            <span id="normalProb">0%</span>
+                        </div>
+                        <div class="bar-track">
+                            <div class="bar-fill normal" id="normalBar"></div>
+                        </div>
+                    </div>
+                    <div class="confidence-bar">
+                        <div class="bar-label">
+                            <span>Pneumonia</span>
+                            <span id="pneumoniaProb">0%</span>
+                        </div>
+                        <div class="bar-track">
+                            <div class="bar-fill pneumonia" id="pneumoniaBar"></div>
+                        </div>
+                    </div>
+                    <div class="meta-info">
+                        <span>Confidence: <strong id="confidenceValue">—</strong></span>
+                        <span>Inference: <strong id="inferenceTime">—</strong></span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="loading" id="loading" style="display: none;">
+                <div class="spinner"></div>
+                <p>Analyzing image...</p>
+            </div>
+        </main>
+
+        <footer>
+            <p class="disclaimer">⚠️ For educational purposes only. Not for clinical diagnosis.</p>
+            <p>Built with TensorFlow & MobileNetV2</p>
+        </footer>
+    </div>
+
+    <script>
+        const uploadBox = document.getElementById('uploadBox');
+        const fileInput = document.getElementById('fileInput');
+        const analyzeBtn = document.getElementById('analyzeBtn');
+        const previewSection = document.getElementById('previewSection');
+        const previewImage = document.getElementById('previewImage');
+        const resultsSection = document.getElementById('resultsSection');
+        const loading = document.getElementById('loading');
+
+        let selectedFile = null;
+
+        // Click to upload
+        uploadBox.addEventListener('click', () => fileInput.click());
+
+        // Drag and drop
+        uploadBox.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadBox.classList.add('dragover');
+        });
+
+        uploadBox.addEventListener('dragleave', () => {
+            uploadBox.classList.remove('dragover');
+        });
+
+        uploadBox.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadBox.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) handleFile(files[0]);
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) handleFile(e.target.files[0]);
+        });
+
+        function handleFile(file) {
+            if (!file.type.startsWith('image/')) {
+                alert('Please upload an image file.');
+                return;
+            }
+            selectedFile = file;
+            
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                previewImage.src = e.target.result;
+                previewSection.style.display = 'block';
+                resultsSection.style.display = 'none';
+            };
+            reader.readAsDataURL(file);
+            
+            analyzeBtn.disabled = false;
+            uploadBox.querySelector('.upload-content p').textContent = file.name;
+        }
+
+        analyzeBtn.addEventListener('click', async () => {
+            if (!selectedFile) return;
+
+            loading.style.display = 'flex';
+            resultsSection.style.display = 'none';
+            analyzeBtn.disabled = true;
+
+            const formData = new FormData();
+            formData.append('file', selectedFile);
+
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const result = await response.json();
+
+                if (result.error) {
+                    alert(result.error);
+                    return;
+                }
+
+                displayResults(result);
+            } catch (error) {
+                alert('Error analyzing image. Please try again.');
+                console.error(error);
+            } finally {
+                loading.style.display = 'none';
+                analyzeBtn.disabled = false;
+            }
+        });
+
+        function displayResults(result) {
+            const resultCard = document.getElementById('resultCard');
+            const diagnosisValue = document.getElementById('diagnosisValue');
+            
+            diagnosisValue.textContent = result.predicted_class;
+            diagnosisValue.className = 'diagnosis-value ' + 
+                (result.is_pneumonia ? 'pneumonia' : 'normal');
+
+            document.getElementById('normalProb').textContent = result.prob_normal + '%';
+            document.getElementById('pneumoniaProb').textContent = result.prob_pneumonia + '%';
+            document.getElementById('normalBar').style.width = result.prob_normal + '%';
+            document.getElementById('pneumoniaBar').style.width = result.prob_pneumonia + '%';
+            document.getElementById('confidenceValue').textContent = result.confidence + '%';
+            document.getElementById('inferenceTime').textContent = result.inference_time_ms + 'ms';
+
+            resultCard.className = 'result-card ' + 
+                (result.is_pneumonia ? 'result-pneumonia' : 'result-normal');
+
+            resultsSection.style.display = 'block';
+        }
+    </script>
+</body>
+</html>

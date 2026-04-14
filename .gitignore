@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+venv/
+.env
+
+# Data (too large for GitHub)
+data/chest_xray/train/
+data/chest_xray/test/
+
+# Trained model (use Git LFS or keep small)
+models/*.h5
+
+# Outputs
+outputs/logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Jupyter
+.ipynb_checkpoints/
